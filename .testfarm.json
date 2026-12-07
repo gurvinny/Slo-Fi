@@ -1,0 +1,33 @@
+{
+  "commands": {
+    "npm run e2e:full": {
+      "cpus": 4,
+      "mem_gb": 6
+    },
+    "node scripts/mutate.mjs": {
+      "cpus": 4,
+      "mem_gb": 4
+    }
+  },
+  "setup": [
+    [
+      "npm",
+      "ci"
+    ],
+    [
+      "npx",
+      "playwright",
+      "install",
+      "chromium"
+    ]
+  ],
+  "cache": {
+    "key": [
+      "package-lock.json",
+      ".nvmrc"
+    ],
+    "paths": [
+      "node_modules"
+    ]
+  }
+}

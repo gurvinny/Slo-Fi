@@ -19,6 +19,9 @@ public/icon-512.png
 /blob-report/
 /playwright/.cache/
 
+# offload run reports
+/.offload/
+
 # graphify tool output (local analysis, not part of the project)
 /graphify-out/
 

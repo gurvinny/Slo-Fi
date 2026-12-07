@@ -6,9 +6,10 @@
  * WebGL). That is deliberate: it is the weakest client the orb has to survive,
  * and it is where the renderer has historically failed.
  */
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig, devices, type ReporterDescription } from "@playwright/test";
 
-const PORT = 4173;
+// offload gives each shard its own port, so shards side by side never share a server.
+const PORT = Number(process.env.TESTFARM_PORT) || 4173;
 
 // Software GL. Without these Chromium reports no WebGL at all on a GPU-less
 // host and the orb never mounts.
@@ -51,6 +52,12 @@ const SHARED = ["--disable-dev-shm-usage", "--autoplay-policy=no-user-gesture-re
 // every project runs exactly as before.
 const OFFLOAD_GPU = process.env.TESTFARM_GPU === "1";
 
+const REPORTERS: ReporterDescription[] = process.env.CI
+  ? [["list"], ["html", { open: "never" }]]
+  : [["list"]];
+// offload reads this to check that every test ran and to time each spec file.
+if (process.env.TESTFARM_REPORT) REPORTERS.push(["json", { outputFile: process.env.TESTFARM_REPORT }]);
+
 export default defineConfig({
   testDir: "./tests/e2e",
   // WebGL under SwiftShader is slow to reach a first frame, and several specs do
@@ -62,7 +69,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
+  reporter: REPORTERS,
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
     screenshot: "only-on-failure",

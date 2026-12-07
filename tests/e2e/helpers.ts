@@ -366,9 +366,12 @@ export async function glRenderer(page: Page): Promise<string | null> {
  * Gated on the node existing rather than on being readable: if it exists but
  * this process cannot open it, ANGLE falls back to llvmpipe, and we want that
  * to FAIL loudly with the renderer string rather than quietly skip.
+ *
+ * An offload GPU job (TESTFARM_GPU=1) reaches the GPU through WSL's /dev/dxg
+ * instead of a render node, and promises hardware GL just the same.
  */
 export function expectsHardwareGl(): boolean {
-  return existsSync("/dev/dri/renderD128");
+  return existsSync("/dev/dri/renderD128") || process.env.TESTFARM_GPU === "1";
 }
 
 export function isSoftwareRenderer(renderer: string | null): boolean {

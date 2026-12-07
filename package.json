@@ -20,7 +20,8 @@
     "test:dom": "vitest run --config vitest.dom.config.ts",
     "deploy": "npm run build && wrangler deploy",
     "test:e2e": "playwright test",
-    "e2e:full": "npm run build && playwright test"
+    "e2e:full": "npm run build && playwright test",
+    "e2e:gpu": "npm run build && playwright test --project=desktop-hardware-gl"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.70.1",

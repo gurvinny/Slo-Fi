@@ -45,6 +45,12 @@ const HARDWARE_GL = [
 
 const SHARED = ["--disable-dev-shm-usage", "--autoplay-policy=no-user-gesture-required"];
 
+// Set by offload on a GPU job (a WSL host whose GPU Mesa reaches through d3d12).
+// Playwright's default headless shell always rasterises WebGL in software, so
+// the hardware project switches to full Chromium (new headless) there. Unset,
+// every project runs exactly as before.
+const OFFLOAD_GPU = process.env.TESTFARM_GPU === "1";
+
 export default defineConfig({
   testDir: "./tests/e2e",
   // WebGL under SwiftShader is slow to reach a first frame, and several specs do
@@ -90,6 +96,7 @@ export default defineConfig({
       name: "desktop-hardware-gl",
       use: {
         ...devices["Desktop Chrome"],
+        ...(OFFLOAD_GPU ? { channel: "chromium" } : {}),
         launchOptions: { args: [...HARDWARE_GL, ...SHARED] },
       },
     },

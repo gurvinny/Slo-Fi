@@ -7,6 +7,9 @@
     "node scripts/mutate.mjs": {
       "cpus": 4,
       "mem_gb": 4
+    },
+    "npm run e2e:gpu": {
+      "profile": "gpu"
     }
   },
   "setup": [

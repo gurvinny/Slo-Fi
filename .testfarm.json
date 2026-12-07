@@ -5,11 +5,61 @@
       "mem_gb": 6
     },
     "node scripts/mutate.mjs": {
-      "cpus": 4,
-      "mem_gb": 4
+      "units": {
+        "list": [
+          "node",
+          "scripts/mutate.mjs",
+          "--list-catalogues"
+        ]
+      },
+      "run_units": "node scripts/mutate.mjs --catalogues {units}",
+      "count": {
+        "min": 19
+      },
+      "report": {
+        "path": ".offload/mutate.json",
+        "format": "offload-json"
+      },
+      "profile": "mutation"
     },
     "npm run e2e:gpu": {
       "profile": "gpu"
+    },
+    "npx playwright test --project=desktop-software-gl --project=mobile-software-gl": {
+      "units": {
+        "glob": [
+          "tests/e2e/*.spec.ts"
+        ]
+      },
+      "run_units": "npx playwright test --project=desktop-software-gl --project=mobile-software-gl {units}",
+      "prepare": {
+        "argv": [
+          "npm",
+          "run",
+          "build"
+        ],
+        "outputs": [
+          "dist"
+        ]
+      },
+      "report": {
+        "path": ".offload/e2e.json",
+        "format": "playwright-json"
+      },
+      "count": {
+        "cmd": [
+          "npx",
+          "playwright",
+          "test",
+          "--project=desktop-software-gl",
+          "--project=mobile-software-gl",
+          "--list",
+          "--reporter=json"
+        ],
+        "format": "playwright-json"
+      },
+      "profile": "browser",
+      "shards": "auto"
     }
   },
   "setup": [

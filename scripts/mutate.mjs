@@ -28,11 +28,16 @@ import { mkdtempSync, mkdirSync, copyFileSync, symlinkSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join, dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { parseArgs, pickCatalogues, offloadReport } from './mutate-lib.mjs'
 
 const ROOT = resolve(import.meta.dirname, '..')
-const args = process.argv.slice(2)
-const STAGED = args.includes('--staged')
-const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null
+// --catalogues NAME... runs exactly those (offload splits the run by catalogue);
+// --list-catalogues prints every stem. With TESTFARM_REPORT set, a per-catalogue
+// result is written there as offload-json.
+const ARGS = parseArgs(process.argv.slice(2))
+const STAGED = ARGS.staged
+const ONLY = ARGS.only
+const REPORT = process.env.TESTFARM_REPORT
 
 // Copy the code under test into `dest`.
 //
@@ -63,17 +68,31 @@ function exportTree(dest) {
   }
 }
 
+const CATALOGUE_DIR = join(ROOT, 'tests', 'mutations')
+
+function catalogueStems() {
+  if (!existsSync(CATALOGUE_DIR)) return []
+  return readdirSync(CATALOGUE_DIR).sort()
+    .filter((f) => f.endsWith('.mutations.mjs') && !f.startsWith('_'))
+    .map((f) => f.replace(/\.mutations\.mjs$/, ''))
+}
+
 async function loadCatalogues() {
-  const dir = join(ROOT, 'tests', 'mutations')
-  if (!existsSync(dir)) return []
+  const { picked, unknown } = pickCatalogues(catalogueStems(), ARGS)
+  if (unknown.length) {
+    console.error(`no catalogue named: ${unknown.join(', ')}`)
+    process.exit(2)
+  }
   const out = []
-  for (const f of readdirSync(dir).sort()) {
-    if (!f.endsWith('.mutations.mjs') || f.startsWith('_')) continue
-    const stem = f.replace(/\.mutations\.mjs$/, '')
-    if (ONLY && !stem.includes(ONLY)) continue
-    out.push([stem, await import(pathToFileURL(join(dir, f)).href)])
+  for (const stem of picked) {
+    out.push([stem, await import(pathToFileURL(join(CATALOGUE_DIR, `${stem}.mutations.mjs`)).href)])
   }
   return out
+}
+
+if (ARGS.list) {
+  for (const stem of catalogueStems()) console.log(stem)
+  process.exit(0)
 }
 
 // Returns the names of tests that FAILED, via the json reporter rather than by
@@ -105,6 +124,7 @@ function failingTests(work, cat) {
 
 const work = mkdtempSync(join(tmpdir(), 'slofi-mutate-'))
 let caught = 0, survived = 0, weak = 0, anchors = 0
+const perCatalogue = []
 try {
   exportTree(work)
   if (!existsSync(join(work, 'src')) || !existsSync(join(work, 'package.json'))) {
@@ -115,7 +135,7 @@ try {
 
   const catalogues = await loadCatalogues()
   if (catalogues.length === 0) {
-    console.error(ONLY ? `no catalogue matching "${ONLY}"` : 'no catalogues in tests/mutations/')
+    console.error(ARGS.catalogues ? 'no catalogue named' : ONLY ? `no catalogue matching "${ONLY}"` : 'no catalogues in tests/mutations/')
     process.exit(2)
   }
 
@@ -123,6 +143,9 @@ try {
     const target = join(work, cat.TARGET)
     const pristine = readFileSync(target, 'utf8')
     console.log(`\n=== ${name} (${cat.TARGET}) ===`)
+    const started = performance.now()
+    const before = { caught, survived, anchors }
+    let allowed = 0
 
     // A baseline run: if the suite is already red, every "caught" verdict below
     // is meaningless. Cheaper to find out once than to misread a whole report.
@@ -148,7 +171,7 @@ try {
 
       const intentional = expect === null
       if (failed.length === 0) {
-        if (intentional) console.log(`  ALLOWED  ${label}\n             ${cat.SURVIVORS[label]}`)
+        if (intentional) { console.log(`  ALLOWED  ${label}\n             ${cat.SURVIVORS[label]}`); allowed++ }
         else { console.log(`  SURVIVED ${label}  (expected "${expect}" to fail)`); survived++ }
       } else if (intentional) {
         console.log(`  CAUGHT   ${label}  (recorded as allowed, but "${failed[0]}" caught it)`)
@@ -161,6 +184,13 @@ try {
         caught++; weak++
       }
     }
+    perCatalogue.push({ name, caught: caught - before.caught, allowed, survived: survived - before.survived,
+                        anchors: anchors - before.anchors, secs: (performance.now() - started) / 1000 })
+  }
+
+  if (REPORT) {
+    mkdirSync(dirname(REPORT), { recursive: true })
+    writeFileSync(REPORT, JSON.stringify(offloadReport(perCatalogue), null, 2))
   }
 
   const notes = [weak && `${weak} caught by a different test than claimed`,
